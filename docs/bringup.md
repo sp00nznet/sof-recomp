@@ -245,3 +245,15 @@ pcrecomp beside the repo, the game linked as `game\` (GOG's registry entry
 for gameId 1828104558, or `-GameDir`), modules, catalog, lift, build, the
 shortcut. `launcher/launcher.json` finds the folder by `SoF.exe` and
 `base/gamex86.dll`.
+
+From a fresh clone on testbox3 (a bundle of `origin/main`: the repository is
+private and the VM has no GitHub login), as recomp-launcher runs it:
+`RECOMP_LAUNCHER=1`, `tools\setup.ps1 -Yes -GameDir C:
+etlab\sofgame`. It
+found Python and the Build Tools, cloned pcrecomp beside the repo, linked the
+game, catalogued 20,654 functions, lifted them (0 errors, the two patches one
+site each), built `build\sof.exe` and made the shortcut; exit 0. The build,
+run the shortcut's way (`build\sof.exe --run` in the repo, plus headless,
+muted and Mesa for the VM), opened its 870x489 window at the main menu and
+wrote `build\sof.ini`. A launcher run has to stay in one SSH session: a
+process detached from it dies when the session closes.

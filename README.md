@@ -99,7 +99,7 @@ to the engine as its command line (`+set`, `+map`, ...).
 | Window | pcrecomp's presenter on ref_gl's window: resizable, F11/Alt+Enter, F10, `sof.ini`; 4:3 and 16:9 shown, Hor+; `--classic` the original |
 | Pad | `present_pad_read`; proven with `--fake-pad`: the menus to New Game, move, look, fire, jump, crouch, weapon cycle, Start |
 | Sound | Defsnd mixing effects, ambience and the dynamic music; a muted run's tap (`--wav`): 193 s, the footsteps and the shotgun where the log has them; A3D/EAX fall back to Defsnd |
-| Setup | `Setup.cmd` from a fresh clone, as the launcher runs it |
+| Setup | proven from a fresh clone on the test VM as recomp-launcher runs it (`RECOMP_LAUNCHER=1`, `-Yes`, the game folder): pcrecomp cloned, catalog, lift (0 errors), build, shortcut; the build then starts to the main menu |
 | Headless | `--headless --shot S FILE --click X,Y@S --key VK@S --mouse DX,DY@S`: a private desktop, a virtual cursor, frames read back from OpenGL |
 | Conformance harness | none yet |
 
