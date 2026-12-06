@@ -1,0 +1,16 @@
+# The installer for this commit (recomp-launcher with launcher/launcher.json).
+# By hand only while the repository is private; it holds no game code and
+# builds from the player's own copy.
+name: installer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    uses: sp00nznet/recomp-launcher/.github/workflows/installer.yml@main
+    with:
+      name: SoF-Recomp-Installer

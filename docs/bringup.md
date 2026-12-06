@@ -123,3 +123,125 @@ tools/vm.sh move1 200 --fps --opengl 'C:\netlab\sof-mesa\opengl32.dll' --conlog 
   --key 0x27@151+1200 --shot 154 move1c.bmp --mouse 300,0@157+800 \
   --shot 161 move1d.bmp --key 0x26@164+3000 --shot 169 move1e.bmp -- +set vid_fullscreen 0
 ```
+
+# Phase 2: the remaster
+
+## 7. Sound, proven while muted
+
+Defsnd is Quake II's DMA sound with Raven's additions: one DirectSound
+buffer (11025 Hz, 16-bit stereo, 64 KB; `s_khz` and `s_primary` choose)
+that it locks whole each frame and mixes into ahead of the play cursor: the
+effects, the ambient sets and the dynamic music (`sound/music/<set>.dms`,
+left and right ADPCM streams in `sound/music/<set>/`, switched by
+`S_SetMusicIntensity` as the action rises and falls). The CD audio path is
+unused (no tracks on the GOG copy).
+
+A test run is muted (PCRECOMP_MUTE mutes the process's audio session, not
+the stream), so the proof is a tap (`src/runtime/sound.c`):
+`DirectSoundCreate` is looked up by name, so `native32_redirect` catches it;
+`CreateSoundBuffer` and then the buffers' `Unlock` are hooked in their
+vtables (the primary's and the secondary's are different classes, so each
+vtable once). At each Unlock the tap copies what the play cursor passed since
+the last one, which is what the speakers were given, into `--wav FILE`.
+`--sndlog` (a `-DSOF_TRACE=ON` build) logs Defsnd's exports as they are
+entered: `S_StartSound` with the sample's name, `S_RegisterMusicSet`,
+`S_SetMusicIntensity`, each at the WAV's time. `tools/wavcheck.py` checks one
+against the other.
+
+`snd2` (New Game by clicks, then the pad: walk 4 s, fire 2.5 s, walk back):
+193 s of sound, 14% of it silence (the loading and the quiet menu), 408
+sounds started. The player's footsteps start the moment the pad's W goes
+down, and RT's five shotgun blasts (147-149 s in the WAV) are the loudest
+stretch of the run (`docs/screenshots/sound-fight.png`; the whole run in
+`sound-level.png`).
+
+The music is in it too: `snd3`, the same run with `+set s_musicvolume 0`,
+is as loud as `snd2` in the menu (0-30 s, no music there) but from `music
+set tsr1` on, through the intro cinematic, 10-second RMS falls from 4632,
+4063, 3499 to 1843, 698, 1515.
+
+```
+tools/vm.sh snd2 210 --watchdog 205 --sndlog --conlog --wav snd2.wav --window 1024x576 \
+  --opengl 'C:\netlab\sof-mesa\opengl32.dll' --click 57,130@35+300 --click 318,347@42+300 \
+  --click 315,204@49+300 --fake-pad 150 4000 0 0 -1 0 0 0 0 --fake-pad 158 2500 0 0 0 0 0 0 1 \
+  --fake-pad 165 3000 0 0 1 0 0 0 0 --
+py -3 tools/wavcheck.py work/runs/snd2.wav work/runs/snd2.log docs/screenshots/sound-fight.png 134 156
+```
+
+The first tap wrote nothing: the primary and the secondary buffer are
+different classes with different vtables, and only the primary's Unlock had
+been hooked. Each vtable is hooked once now.
+
+The sound driver: SoF picks `snd_dll` itself (sub_20055C20): A3D 2.0 or EAX
+2.0 if it finds them, else Defsnd, or whatever the player set. Only Defsnd is
+lifted and an original never runs, so the host's `LoadLibraryA` answers
+`a3dsnd.dll` and `eaxsnd.dll` with the lifted Defsnd. With `+set snd_dll
+eaxsnd.dll` the console says `Attempting EAX 2.0 support`, `EAX NOT
+supported`, `Loading defsnd.dll`, and the tap has 32.5 s of sound; A3D the
+same (`work/runs/eax.log`, `a3d.log`).
+
+## 8. The window: pcrecomp's presenter on ref_gl's window
+
+ref_gl owns its GL context and draws, so the window goes to the presenter as
+Crazy Taxi's Direct3D 8 window does: `present_attach` (pcrecomp #216) right
+after ref_gl's `CreateWindowExA`, on the engine's thread. It restyles the
+window (resizable), puts it where it last was (`sof.ini`), and its procedure
+runs ahead of the engine's: F10 the settings (the game's own Options menu,
+F10, is its first item), F11 or Alt+Enter borderless fullscreen. The engine's
+own moves and restyles of its window (`MoveWindow` for vid_xpos,
+`SetWindowLongA`) are ignored once the presenter has it, and `win_noalttab`'s
+Alt+Tab hot key is not taken. The engine's fullscreen (`vid_fullscreen 1`)
+is the presenter's: the remaster starts it windowed and a WS_POPUP window
+from ref_gl turns the presenter's fullscreen on. Svencoop's GL window does the
+same through SDL; nothing in pcrecomp had to change.
+
+## 9. Any size, Hor+, the HUD in proportion
+
+The engine stays at its own 640x480 (gl_mode 3): its menus are laid out from
+`viddef.width / 640` (at 1280x720 they were twice the size and cut off at the
+bottom), its HUD in pixels (tiny at 4K), its menu mouse clamped to it. The
+window is any size, and only where ref_gl's pictures land changes
+(`src/runtime/remaster.c`). Every glViewport ref_gl sets is followed by the
+projection it draws with (`--gltrace`: viewport+ortho for 2D, viewport+frustum
+for the view), and both are looked up by name, so:
+- 2D (menus, HUD, console, loading pictures) goes in the largest 4:3 box
+  centred in the window: nothing stretches, and the menu mouse still lines up;
+- the 3D view gets the window's full width and the box's height, and its
+  frustum is widened by the same factor k = (window aspect) / (4:3): the 4:3
+  view's height, more to the sides (Hor+);
+- ref_gl culls against `refdef.fov_x`, so a run_lift.py patch in V_RenderView,
+  after the inlined CalcFov stores `fov_y` (0x20016EDA), widens `fov_x` by k
+  (the tangent of its half angle times k) for the same frame.
+After each swap the back buffer is cleared, so the bars beside a menu hold
+nothing of the frame before.
+
+The menus also clip their panels with `glScissor`, in the engine's pixels:
+unmapped, a window much bigger than 640x480 showed only the menu's
+bottom-left 640x480 (it looked like a framebuffer that had not grown, and was
+first taken for one). It is mapped into the box like the 2D viewport.
+
+`ar43` and `ar169` are the same spot of tsr1 (`+map tsr1`, 138 s) in a
+768x576 and a 1024x576 window (870x489 on the VM's 1024x768 desktop):
+`docs/screenshots/widescreen.png`. The HUD is the same size in both, the
+16:9 one sees the doorway at the left the 4:3 one does not.
+
+## 10. The pad, and setup
+
+`src/runtime/pad.c` reads `present_pad_read` each frame and gives the
+engine what it already reads: keys and mouse buttons posted to its window,
+the sticks as mouse motion through the host's `GetCursorPos`. Which mode is
+up comes from a second run_lift.py patch, in the menus' mouse update
+(sub_200CC070): it ran in the last 3 frames, a menu is up. So the player's
+bindings apply, and the game's code is not changed. `--fake-pad S MS BUTTONS
+LX LY RX RY LT RT` scripts it (`pad5`, `docs/screenshots/pad.png`: the
+whole New Game by the left stick at half tilt and A, then in tsr1 look, RB
+the knife, RT, A, B, LB the shotgun, Start the menu and B back). Two fixes on
+the way: the stick's motion keeps its fractions from frame to frame (rounded
+per frame, a short push overshot the first icon by 20 pixels), and a stick
+moving the menu cursor posts `WM_MOUSEMOVE`, as a real mouse would.
+
+`tools/setup.ps1` is earthsiege2's: the tools (asks before installing),
+pcrecomp beside the repo, the game linked as `game\` (GOG's registry entry
+for gameId 1828104558, or `-GameDir`), modules, catalog, lift, build, the
+shortcut. `launcher/launcher.json` finds the folder by `SoF.exe` and
+`base/gamex86.dll`.

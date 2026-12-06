@@ -15,7 +15,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$ROOT/work/runs; mkdir -p "$OUT"
 args=
 for a in "$@"; do
-  case $a in *.bmp) a="$(echo "$VMDIR" | sed 's|/|\\|g')\\$a" ;; esac
+  case $a in *.bmp|*.wav) a="$(echo "$VMDIR" | sed 's|/|\\|g')\\$a" ;; esac
   args="$args $a"
 done
 printf '%s\n' "$args" > "$OUT/$name.args"
@@ -25,5 +25,5 @@ NETLAB_LOCK_TIMEOUT=60 timeout -k 10 $((secs + 60)) "$NETLAB/netlab" lock "$BOX"
   > "$OUT/$name.ssh.txt" 2>&1 || echo "[vm.sh] ssh/lock exit $?"
 timeout -k 5 120 scp -q "$VM:$VMDIR/$name.log" "$VM:$VMDIR/$name.log.err" "$OUT/" || true
 for a in "$@"; do
-  case $a in *.bmp) timeout -k 5 120 scp -q "$VM:$VMDIR/$a" "$OUT/" || echo "[vm.sh] no $a" ;; esac
+  case $a in *.bmp|*.wav) timeout -k 5 120 scp -q "$VM:$VMDIR/$a" "$OUT/" || echo "[vm.sh] no $a" ;; esac
 done

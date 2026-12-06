@@ -29,6 +29,56 @@ sys.path[:0] = [os.path.join(PCR, 'tools', 'lift'), os.path.join(PCR, 'tools', '
 from drive32 import lift_image  # noqa: E402
 
 WORK = os.path.join(HERE, 'work')
+
+# The remaster's hooks into the lifted code (src/runtime/remaster.c; --classic
+# leaves the game as it was): C added after the lines that lift the
+# instruction at each address, in every function it was lifted into.
+PATCHES = {
+    'SoF.exe': {
+        # V_RenderView, after the inlined CalcFov stores refdef.fov_y
+        # (0x201E8FEC): fov_x (0x201E8FE8) widened for the window's aspect
+        # (Hor+), so ref_gl culls against the view it now draws.
+        0x20016EDA: 'sof_horplus(); /* remaster: Hor+, remaster.c */',
+        # The menus' mouse update (sub_200CC070, run only while a menu is up):
+        # the pad drives the menu cursor then, not the player.
+        0x200CC070: 'sof_menu_tick(); /* remaster: the pad in menus, pad.c */',
+    },
+}
+PATCH_DECLS = '\nvoid sof_horplus(void);\nvoid sof_menu_tick(void);\n'
+
+
+def apply_patches(outdir, patches):
+    """Each patch's C after the lines lifting its instruction (after the block
+    closes when it lifts to a { ... } over several lines). The approach of
+    Crazy Taxi's and Tiberium Wars' drivers."""
+    hits = dict.fromkeys(patches, 0)
+    for fn in sorted(os.listdir(outdir)):
+        if not fn.endswith('.c'):
+            continue
+        path = os.path.join(outdir, fn)
+        body = open(path, newline='').read()
+        new = body
+        for va, c in patches.items():
+            tag, at = '/* 0x%08X:' % va, 0
+            while (k := new.find(tag, at)) != -1:
+                s = new.rfind('\n', 0, k) + 1
+                e = new.index('\n', k)
+                depth = new[s:e].count('{') - new[s:e].count('}')
+                while depth > 0:
+                    s, e = e + 1, new.index('\n', e + 1)
+                    depth += new[s:e].count('{') - new[s:e].count('}')
+                new = new[:e + 1] + '    ' + c + '\n' + new[e + 1:]
+                at = e + 1 + len(c)
+                hits[va] += 1
+        if new != body:
+            i = new.index('\n', new.index('#include')) + 1
+            put(path, new[:i] + PATCH_DECLS + new[i:])
+    for va, n in hits.items():
+        print('  patch 0x%08X: %d site(s)' % (va, n))
+        if not n:
+            sys.exit('patch 0x%08X found nowhere' % va)
+
+
 OUT = os.path.join(HERE, 'src', 'recomp', 'gen')
 
 
@@ -77,6 +127,8 @@ def main():
                                  os.path.join(OUT, os.path.splitext(name)[0]), seeds=seeds,
                                  split=args.split)
         json.dump(entries, open(os.path.join(WORK, name + '.entries.json'), 'w'))
+        if name in PATCHES:
+            apply_patches(os.path.join(OUT, os.path.splitext(name)[0]), PATCHES[name])
         stats[name] = st
         json.dump(stats, open(stats_path, 'w'), indent=1)
     n = write_tables()

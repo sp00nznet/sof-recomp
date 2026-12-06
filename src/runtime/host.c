@@ -24,6 +24,7 @@
 
 #include "native32.h"
 #include "recomp_trace.h"
+#include "sof.h"
 
 #define ARG(n) MEM32(g_esp + 4 + 4 * (n))
 #define EXE_BASE 0x20000000u
@@ -40,8 +41,8 @@ static native32_module_t g_mods[] = {
 
 static char g_game_dir[MAX_PATH];
 static DWORD g_watchdog_s;
-static int g_headless;           /* the --headless child: on a desktop of its own */
-static int g_gltrace;            /* --gltrace: the windows and GL contexts */
+int g_headless;                  /* the --headless child: on a desktop of its own */
+int g_gltrace;                   /* --gltrace: the windows and GL contexts */
 
 /* ---- shims (stdcall, inside the lifted model) --------------------------- */
 
@@ -77,7 +78,27 @@ static void shim_ExitProcess(void) {
     ExitProcess(ARG(0));
 }
 
+/* The engine's sound driver: snd_dll, Defsnd.dll unless it finds A3D 2.0 or
+ * EAX 2.0 and picks A3Dsnd.dll or EAXSnd.dll (sub_20055C20), or the player
+ * named one. Only Defsnd is lifted, and an original never runs: those two get
+ * the lifted Defsnd, which exports everything the engine asks either for
+ * (their SNDEAX_ and S_A3D_ extras are looked up but optional). Every other
+ * name is native32's loader's way: a lifted module, else the DLL itself. */
+static void shim_LoadLibraryA(void) {
+    const char* nm = (const char*)(uintptr_t)ARG(0);
+    const char* file = nm;
+    for (const char* c = nm; *c; c++) if (*c == '\\' || *c == '/' || *c == ':') file = c + 1;
+    native32_module_t* m = native32_module_by_name(nm);
+    if (!m && (!_stricmp(file, "a3dsnd.dll") || !_stricmp(file, "eaxsnd.dll"))) {
+        printf("[host] %s is not lifted: the lifted Defsnd.dll instead\n", file);
+        m = native32_module_by_name("Defsnd.dll");
+    }
+    g_eax = m ? (native32_attach(m->base) ? m->base : 0) : (uint32_t)(uintptr_t)LoadLibraryA(nm);
+    g_esp += 8;
+}
+
 static native32_shim_t g_shims[] = {
+    { "LoadLibraryA", shim_LoadLibraryA },
     { "ExitProcess", shim_ExitProcess },
     { "CreateProcessA", shim_CreateProcessA },
     { "GetCommandLineA", shim_GetCommandLineA },
@@ -113,6 +134,13 @@ static void conlog(uint32_t va) {
     size_t n = strlen(buf);
     while (n && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) buf[--n] = 0;
     printf("[con]%s %s\n", va == COM_ERROR ? " ERROR" : va == SYS_ERROR ? " SYS_ERROR" : va == COM_DPRINTF ? " (d)" : "", buf);
+}
+
+/* The function-entry hook (a -DSOF_TRACE=ON build): --conlog, --sndlog. */
+static int g_conlog, g_sndlog;
+static void trace_hook(uint32_t va) {
+    if (g_conlog) conlog(va);
+    if (g_sndlog) sound_event(va);
 }
 
 static const char* module_of(uint32_t va) {
@@ -174,7 +202,7 @@ static DWORD g_shot_s[16];
 static char g_shot_file[16][MAX_PATH];
 static int g_shots;
 static volatile LONG g_shot_due = -1;
-static volatile LONG g_frames;
+volatile LONG g_frames;
 static volatile HWND g_top;      /* the engine's own top-level window: the last it made */
 
 static BOOL CALLBACK find_window(HWND w, LPARAM out) {
@@ -184,7 +212,7 @@ static BOOL CALLBACK find_window(HWND w, LPARAM out) {
     return TRUE;
 }
 
-static HWND game_window(void) {
+HWND game_window(void) {
     HWND w = g_top;
     if (!w) EnumWindows(find_window, (LPARAM)&w);
     return w;
@@ -227,7 +255,7 @@ static void grab_frame(HWND w) {
     free(px);
 }
 
-static DWORD g_t0;               /* when the guest was entered */
+DWORD g_t0;                      /* when the guest was entered */
 
 /* --fps: the frames presented, every 10 seconds. */
 static DWORD WINAPI fps_thread(LPVOID unused) {
@@ -249,9 +277,17 @@ static void frame_done(HDC dc) {
     grab_frame(w);
 }
 
+/* After the swap: the remaster's bars cleared, the pad read. */
+static void frame_after(void) {
+    remaster_frame();
+    pad_frame(game_window());
+}
+
 static BOOL WINAPI host_SwapBuffers(HDC dc) {
     frame_done(dc);
-    return SwapBuffers(dc);
+    BOOL r = SwapBuffers(dc);
+    frame_after();
+    return r;
 }
 
 typedef BOOL (WINAPI *wglSwapBuffers_t)(HDC);
@@ -259,7 +295,9 @@ static BOOL WINAPI host_wglSwapBuffers(HDC dc) {
     static wglSwapBuffers_t real;
     if (!real) real = (wglSwapBuffers_t)GetProcAddress(LoadLibraryA("opengl32.dll"), "wglSwapBuffers");
     frame_done(dc);
-    return real(dc);
+    BOOL r = real(dc);
+    frame_after();
+    return r;
 }
 
 typedef BOOL (WINAPI *wglMakeCurrent_t)(HDC, HGLRC);
@@ -313,7 +351,10 @@ static HWND WINAPI host_CreateWindowExA(DWORD ex, LPCSTR cls, LPCSTR name, DWORD
      * session 0 (Tribes 2's bring-up). */
     if (g_headless) style &= ~(WS_VISIBLE | WS_MAXIMIZE);
     HWND r = CreateWindowExA(ex, cls, name, style, x, y, w, h, parent, menu, inst, param);
-    if (r && !parent) g_top = r;
+    if (r && !parent) {
+        g_top = r;
+        remaster_window(r, style);
+    }
     if (g_gltrace)
         printf("[host] CreateWindowExA \"%s\" %dx%d style %08lX -> %p\n",
                name && (uintptr_t)name > 0xFFFF ? name : "", w, h, (unsigned long)style, (void*)r);
@@ -365,9 +406,10 @@ static DWORD g_input_t0;
 static volatile LONG g_cur_x, g_cur_y, g_move_x, g_move_y;
 
 static BOOL WINAPI host_GetCursorPos(POINT* p) {
-    if (!g_headless) return GetCursorPos(p);
-    p->x = g_cur_x + InterlockedExchange(&g_move_x, 0);
-    p->y = g_cur_y + InterlockedExchange(&g_move_y, 0);
+    if (!g_headless && !GetCursorPos(p)) return FALSE;
+    if (g_headless) p->x = g_cur_x + InterlockedExchange(&g_move_x, 0), p->y = g_cur_y + InterlockedExchange(&g_move_y, 0);
+    p->x += InterlockedExchange(&g_pad_dx, 0);   /* the pad's sticks (pad.c) */
+    p->y += InterlockedExchange(&g_pad_dy, 0);
     return TRUE;
 }
 static BOOL WINAPI host_SetCursorPos(int x, int y) {
@@ -437,6 +479,7 @@ static int host_main(int argc, char** argv) {
     const char* game = "game";
     char mods[MAX_PATH] = "work\\modules";
     const char* opengl = NULL;
+    const char* wav = NULL;
     int run = 0, fps = 0;
     setvbuf(stderr, NULL, _IONBF, 0);
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -451,6 +494,7 @@ static int host_main(int argc, char** argv) {
         int rc;
         if (!strcmp(argv[i], "--headless") && (rc = native32_headless()) >= 0) return rc;
     }
+    remaster_settings();             /* sof.ini: the command line wins */
     strcpy(g_cmdline, "SoF.exe");
     for (int i = 1; i < argc; i++) {
         int n = recomp_trace_arg(argc, argv, i);
@@ -476,19 +520,32 @@ static int host_main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--mouse") && i + 1 < argc) { if (!add_input(argv[++i], IN_MOUSE)) return 1; }
         else if (!strcmp(argv[i], "--opengl") && i + 1 < argc) opengl = argv[++i];
         else if (!strcmp(argv[i], "--gltrace")) g_gltrace = 1;
-        else if (!strcmp(argv[i], "--conlog")) recomp_trace_extra = conlog;
+        else if (!strcmp(argv[i], "--conlog")) g_conlog = 1, recomp_trace_extra = trace_hook;
+        else if (!strcmp(argv[i], "--sndlog")) g_sndlog = 1, recomp_trace_extra = trace_hook;
+        else if (!strcmp(argv[i], "--wav") && i + 1 < argc) wav = argv[++i];
+        else if (remaster_arg(argc, argv, &i) || pad_arg(argc, argv, &i)) ;
         else if (!strcmp(argv[i], "--fps")) fps = 1;
         else if (!strcmp(argv[i], "--native-trace")) native32_trace_native = 1;
         else if (!strcmp(argv[i], "--callbacks")) native32_trace_callbacks = 1;
         else {
             printf("usage: sof [--run] [--headless] [--mute] [--game DIR] [--modules DIR] [--watchdog S]\n"
-                   "           [--shot S FILE.bmp] [--key VK@S[+MS]] [--click X,Y@S]\n"
-                   "           [--conlog] [--fps] [--gltrace] [--native-trace] [--callbacks] [-- ENGINE ARGS]\n");
+                   "           [--classic] [--window WxH] [--widescreen 0|1] [--fullscreen] [--windowed]\n"
+                   "           [--no-pad] [--fake-pad S MS BUTTONS LX LY RX RY LT RT] [--opengl DLL]\n"
+                   "           [--shot S FILE.bmp] [--key VK@S[+MS]] [--click X,Y@S[+MS]] [--mouse DX,DY@S[+MS]]\n"
+                   "           [--wav FILE] [--sndlog] [--conlog] [--fps] [--gltrace] [--native-trace]\n"
+                   "           [--callbacks] [-- ENGINE ARGS]\n");
             recomp_trace_help();
             return argv[i][1] == 'h' || argv[i][2] == 'h' ? 0 : 1;
         }
     }
     g_headless = GetEnvironmentVariableA("NATIVE32_HEADLESS", NULL, 0) != 0;
+    /* The remaster's window starts as a window: the presenter's fullscreen
+     * setting (F11) decides, and the engine's own switch is the presenter's. */
+    if (g_remaster) {
+        char rest[sizeof g_cmdline];
+        strcpy(rest, g_cmdline + 7);
+        _snprintf(g_cmdline, sizeof g_cmdline - 1, "SoF.exe +set vid_fullscreen 0%s", rest);
+    }
     GetFullPathNameA(game, MAX_PATH, g_game_dir, NULL);
     {
         char path[MAX_PATH], full[MAX_PATH];
@@ -517,6 +574,8 @@ static int host_main(int argc, char** argv) {
     SetDllDirectoryA(g_game_dir);     /* FFC10.dll */
 
     native32_init();
+    remaster_init();
+    sound_init(wav);
     native32_redirect("SwapBuffers", (void*)host_SwapBuffers);
     native32_redirect("wglSwapBuffers", (void*)host_wglSwapBuffers);
     native32_redirect("wglMakeCurrent", (void*)host_wglMakeCurrent);

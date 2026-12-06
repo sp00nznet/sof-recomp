@@ -26,6 +26,9 @@ include(${PCRECOMP}/cmake/pcrecomp_gen.cmake)
 
 add_executable(sof
   src/runtime/host.c
+  src/runtime/remaster.c
+  src/runtime/pad.c
+  src/runtime/sound.c
   ${PCRECOMP}/runtime/native32/native32.c
   ${PCRECOMP}/runtime/native32/modules32.c
   ${PCRECOMP}/runtime/recomp32/image_loader.c
@@ -44,7 +47,11 @@ target_compile_definitions(sof PRIVATE RECOMP_RETADDR=0u _CRT_SECURE_NO_WARNINGS
 target_link_options(sof PRIVATE /BASE:0x00400000 /FIXED:NO /DYNAMICBASE:NO
                                 /NXCOMPAT /LARGEADDRESSAWARE /STACK:0x40000
                                 /MANIFESTUAC:NO)
-set_source_files_properties(src/runtime/host.c PROPERTIES COMPILE_OPTIONS "/W3")
+set_source_files_properties(src/runtime/host.c src/runtime/remaster.c src/runtime/pad.c src/runtime/sound.c
+                            PROPERTIES COMPILE_OPTIONS "/W3")
+# The shared presenter (pcrecomp runtime/present): the game's window, F10, F11, the pad.
+include(${PCRECOMP}/cmake/pcrecomp_present.cmake)
+pcrecomp_present(sof)
 target_link_libraries(sof PRIVATE user32 gdi32 kernel32 advapi32 winmm ole32)
 
 option(SOF_TRACE "record a ring buffer of lifted function entries" OFF)

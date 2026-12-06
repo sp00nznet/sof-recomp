@@ -21,5 +21,22 @@ All notable changes to this project are documented here. The format follows
   menu reaches `tsr1` and the player moves.
 - `--opengl DLL`: another OpenGL (Mesa's llvmpipe on the GPU-less test VM).
 
+- The remaster (`--classic` turns it off): pcrecomp's shared presenter on
+  ref_gl's own OpenGL window (`present_attach`): resizable, F11 and Alt+Enter
+  borderless fullscreen, F10 settings, `sof.ini` beside the program.
+- Any window size with a Hor+ view: the engine stays at 640x480, its 2D
+  (menus, HUD, console) is mapped into a centred 4:3 box and its 3D view to the
+  window's width, the frustum and `fov_x` widened to match (`glViewport`,
+  `glScissor`, `glFrustum` redirected; a run_lift.py patch in V_RenderView).
+- The Xbox pad (`present_pad_read`): move, look, fire, alt fire, jump, crouch,
+  reload, use, weapon cycle, lean, the menus; `--fake-pad` scripts it, `--no-pad`.
+- Sound proof: `--wav FILE` taps what Defsnd's DirectSound buffer plays,
+  `--sndlog` logs the sounds and music it is asked for; `tools/wavcheck.py`
+  checks one against the other.
+- `snd_dll a3dsnd.dll` or `eaxsnd.dll` loads the recompiled Defsnd.
+- `Setup.cmd`/`tools/setup.ps1` (GOG's install from the registry, or
+  `-GameDir`), `setup.sh`, `launcher/launcher.json`, and a manual
+  installer workflow.
+
 ### Fixed
 - `--fps` no longer starts a counter in the held launcher process too.

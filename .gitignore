@@ -41,3 +41,5 @@ analysis/
 *.mp4
 !docs/**/*.png
 setup.log
+*.wav
+*.lnk
