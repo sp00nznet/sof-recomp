@@ -256,3 +256,38 @@ run the shortcut's way (`build\sof.exe --run` in the repo, plus headless,
 muted and Mesa for the VM), opened its 870x489 window at the main menu and
 wrote `build\sof.ini`. A launcher run has to stay in one SSH session: a
 process detached from it dies when the session closes.
+
+## 11. The 3D at the window's own resolution
+
+How the engine picks its size: `gl_mode` indexes `vid_modes` in SoF.exe
+(0x2013AAA8): ten 4:3 modes, 320x240 to 1600x1200, of which
+`VID_GetModeInfo` takes 3 to 9. There is no custom mode (no `vid_width`,
+`r_customwidth` or the like in either module). The mode becomes `viddef`,
+which sizes ref_gl's window and lays out the 2D: the menus scale by
+`viddef.width / 640` from the top left, the HUD is in pixels.
+
+So the engine's own way can't give a 1920x1080 or 2560x1080 picture, and it
+doesn't need to. The remaster leaves `viddef` at 640x480 (the 2D's layout)
+and maps every `glViewport` ref_gl sets into the real window (section 9).
+The rasteriser draws in the window's pixels, so the 3D view has been drawn
+at the window's full resolution since then, not 640x480 scaled up. Only the
+numbers that lay it out are 640x480.
+
+The 2D goes through the same mapping: ref_gl's quads, drawn with its own
+texture filtering into the 4:3 box at the box's size. Its art is 640x480
+bitmaps (the menu pages, the HUD, the font). A bigger `gl_mode` would draw
+those same bitmaps at the same size, or at one pixel per texel with a HUD a
+third of the size, so there is nothing sharper for the engine's 2D to draw.
+
+Proof (testbox3, Mesa llvmpipe; `--window` now takes the size as given, and
+past the 1024x768 desktop the window's largest size is raised for it):
+- `cls` (`--classic`), `big1080` and `big2560`: the same spot of tsr1
+  (`+map tsr1`, 150 s). Frames per second there (the 10 s counts once in the
+  tunnel): 640x480 34, 1920x1080 19.5, 2560x1080 16.5. The cost grows with
+  the pixels drawn, as it would if they were all drawn.
+- `docs/screenshots/sharpness.png`: the far end of the tunnel, `cls`
+  scaled up 2.25 times next to `big1080`. The tiles, the sign and the
+  lamp's cable are sharp only at 1920x1080.
+- `docs/screenshots/res-1080.png`, `res-2560.png`: the full frames.
+- `menu1080`: the menus at 1920x1080, the left stick and A through the first
+  two pages, a mouse click on Medium, then tsr1.

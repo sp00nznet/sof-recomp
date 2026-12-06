@@ -28,6 +28,9 @@ All notable changes to this project are documented here. The format follows
   (menus, HUD, console) is mapped into a centred 4:3 box and its 3D view to the
   window's width, the frustum and `fov_x` widened to match (`glViewport`,
   `glScissor`, `glFrustum` redirected; a run_lift.py patch in V_RenderView).
+- The 3D drawn at the window's own resolution (shown at 1920x1080 and
+  2560x1080), the 2D scaled into its 4:3 box; `--window WxH` takes that size
+  exactly, past the screen if need be (for test VMs).
 - The Xbox pad (`present_pad_read`): move, look, fire, alt fire, jump, crouch,
   reload, use, weapon cycle, lean, the menus; `--fake-pad` scripts it, `--no-pad`.
 - Sound proof: `--wav FILE` taps what Defsnd's DirectSound buffer plays,

@@ -155,14 +155,26 @@ static BOOL WINAPI host_RegisterHotKey(HWND w, int id, UINT mods, UINT vk) {
  * engine wants fullscreen): the presenter's from now on. */
 #define SECTION "sof"
 
+/* --window past the screen (a test VM's 1024x768 desktop at 1920x1080 or
+ * 2560x1080): the window's largest size raised from the screen's. The parts
+ * off screen are drawn all the same by Mesa's llvmpipe and read back by --shot;
+ * a GPU driver need not draw them. */
+static WNDPROC g_proc;
+static LRESULT CALLBACK big_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+    LRESULT r = CallWindowProcA(g_proc, w, m, wp, lp);
+    if (m == WM_GETMINMAXINFO) ((MINMAXINFO*)lp)->ptMaxTrackSize.x = ((MINMAXINFO*)lp)->ptMaxTrackSize.y = 16384;
+    return r;
+}
+
 void remaster_window(HWND w, DWORD style) {
     if (!g_remaster) return;
     RECT r, work;
     int cw = g_win_w, ch = g_win_h;
     SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0);
     int aw = (work.right - work.left) * 85 / 100, ah = (work.bottom - work.top) * 85 / 100;
+    int exact = cw > 0;          /* --window WxH: that size, even past the screen */
     if (!cw) cw = 1280, ch = 720;
-    if (cw > aw || ch > ah) {   /* its shape, smaller */
+    if (!exact && (cw > aw || ch > ah)) {   /* its shape, smaller */
         double s = fmin((double)aw / cw, (double)ah / ch);
         cw = (int)(cw * s), ch = (int)(ch * s);
     }
@@ -172,6 +184,10 @@ void remaster_window(HWND w, DWORD style) {
     SetWindowPos(w, HWND_NOTOPMOST, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_FRAMECHANGED);
     present_attach(w);   /* which goes fullscreen if sof.ini says so */
     if (style & WS_POPUP) present_set_fullscreen(1);
+    else if (exact && (cw > aw || ch > ah)) {   /* past the screen: Windows caps a window there */
+        g_proc = (WNDPROC)SetWindowLongPtrA(w, GWLP_WNDPROC, (LONG_PTR)big_proc);
+        SetWindowPos(w, NULL, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
+    }
     GetClientRect(w, &r);
     printf("[remaster] the window %dx%d, the engine at %ux%u%s\n", (int)r.right, (int)r.bottom, VID_W, VID_H,
            style & WS_POPUP ? ", fullscreen" : "");

@@ -20,6 +20,8 @@ its `main` branch.
 - **Any window size, widescreen included, Hor+**: drag the window to any
   shape; at 16:9 or 21:9 the view keeps the 4:3 picture's height and shows
   more to the sides, not a stretched 4:3 picture.
+- **The 3D at the window's own resolution**: 1920x1080, 2560x1080, 4K,
+  every pixel drawn by the renderer, not a 640x480 picture scaled up.
 - **The HUD and the menus in proportion**: drawn in a 4:3 box centred in the
   window, the size the game laid them out at, never stretched or cut off.
 - **Its window**: resizable, borderless fullscreen on F11 or Alt+Enter, an F10
@@ -34,6 +36,10 @@ its `main` branch.
 - **Sound** through the recompiled Defsnd: the effects, the ambience and
   Raven's dynamic music. If the config asks for the A3D or EAX driver, the
   game falls back to Defsnd by itself.
+
+![The far end of tsr1's tunnel: the original 640x480 scaled up 2.25 times (left), the remaster drawing it at 1920x1080 (right)](docs/screenshots/sharpness.png)
+
+![2560x1080](docs/screenshots/res-2560.png)
 
 `--classic` gives the original: the 640x480 4:3 window, no presenter, no pad.
 
@@ -96,7 +102,7 @@ to the engine as its command line (`+set`, `+map`, ...).
 | Host | every import bound; the engine's LoadLibrary gets the lifted modules; `opengl32` and Immersion's `FFC10` load natively |
 | Boot | the engine's own start-up: configs, paks, Winsock, ref_gl on OpenGL, DirectSound through Defsnd, to the main menu; tested only on software OpenGL (Mesa llvmpipe, or Windows' GDI Generic), a real GPU still to come |
 | In game | New Game from the menu (mouse clicks) to `tsr1`: the intro cinematic, then the player in the tunnel with the HUD, walking and turning on scripted keys and mouse |
-| Window | pcrecomp's presenter on ref_gl's window: resizable, F11/Alt+Enter, F10, `sof.ini`; 4:3 and 16:9 shown, Hor+; `--classic` the original |
+| Window | pcrecomp's presenter on ref_gl's window: resizable, F11/Alt+Enter, F10, `sof.ini`; Hor+, the 3D at the window's resolution (1920x1080 and 2560x1080 shown, menus by mouse and pad there); on llvmpipe 34 fps at 640x480, 19.5 at 1920x1080, 16.5 at 2560x1080; `--classic` the original |
 | Pad | `present_pad_read`; proven with `--fake-pad`: the menus to New Game, move, look, fire, jump, crouch, weapon cycle, Start |
 | Sound | Defsnd mixing effects, ambience and the dynamic music; a muted run's tap (`--wav`): 193 s, the footsteps and the shotgun where the log has them; A3D/EAX fall back to Defsnd |
 | Setup | proven from a fresh clone on the test VM as recomp-launcher runs it (`RECOMP_LAUNCHER=1`, `-Yes`, the game folder): pcrecomp cloned, catalog, lift (0 errors), build, shortcut; the build then starts to the main menu |
