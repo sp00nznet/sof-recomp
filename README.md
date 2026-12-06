@@ -15,6 +15,8 @@ its `main` branch.
 
 ![The main menu, drawn by the recompiled renderer](docs/screenshots/main-menu.png)
 
+![tsr1, reached by New Game from the menu: walking and turning on scripted input](docs/screenshots/tsr1-move.png)
+
 ## Getting Started
 
 You need **your own Soldier of Fortune Platinum Edition (1.07f)**, installed
@@ -42,17 +44,17 @@ to the engine as its command line (`+set`, `+map`, ...).
 
 ## Status
 
-**Pre-alpha.** The recompiled engine boots to the main menu; no release yet.
+**Pre-alpha.** The recompiled engine boots to the main menu, starts a New Game from it and plays the first map; no release yet.
 
 | Stage | State |
 |---|---|
 | Version recompiled | Platinum Edition 1.07f (GOG): `SoF.exe`, `ref_gl.dll`, `gamex86.dll`, `player.dll`, `Defsnd.dll`, all MSVC 6; no copy protection |
 | Lift | 20,654 functions in five modules, 96-97% of `.text` in the three big ones, **0 errors**, 1.6 M lines of C; pcrecomp `disasm32` and `drive32`, no IDA |
 | Host | every import bound; the engine's LoadLibrary gets the lifted modules; `opengl32` and Immersion's `FFC10` load natively |
-| Boot | the engine's own start-up: configs, paks, Winsock, ref_gl on OpenGL, DirectSound through Defsnd, to the main menu |
-| In game | not yet |
+| Boot | the engine's own start-up: configs, paks, Winsock, ref_gl on OpenGL, DirectSound through Defsnd, to the main menu; tested only on software OpenGL (Mesa llvmpipe, or Windows' GDI Generic) |
+| In game | New Game from the menu (mouse clicks) to `tsr1`: the intro cinematic, then the player in the tunnel with the HUD, walking and turning on scripted keys and mouse |
 | Window, pad, sound | the game's own window; muted test runs; no presenter or pad yet |
-| Headless | `--headless --shot S FILE`: a private desktop, frames read back from OpenGL |
+| Headless | `--headless --shot S FILE --click X,Y@S --key VK@S --mouse DX,DY@S`: a private desktop, a virtual cursor, frames read back from OpenGL |
 | Conformance harness | none yet |
 
 [docs/bringup.md](docs/bringup.md) is the log of each wall and its fix, and

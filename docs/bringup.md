@@ -77,3 +77,49 @@ With both, the engine comes up to `====== Soldier of Fortune Initialized
 ======`, DirectSound initialises (muted), the CD audio and the joystick are
 not found, and the first frame is the main menu, the Armed Response Conduit
 (`docs/screenshots/main-menu.png`).
+
+## 5. A faster OpenGL: Mesa's llvmpipe
+
+GDI Generic is OpenGL 1.1 on one core: the menu ran at about 24 fps but a
+map at 2. `--opengl DLL` loads another `opengl32.dll` by its full path before
+the engine starts, so ref_gl's `LoadLibrary("opengl32")` gets the one already
+loaded. On the test VM that is Mesa's (pal1000/mesa-dist-win 26.3.1, x86,
+MIT; kept on the VM, not in this repository) with `GALLIUM_DRIVER=llvmpipe`
+(`tools/vmrun.ps1`): without that, Mesa picks D3D12 over Microsoft's Basic
+Render Driver. llvmpipe reports a hardware pixel format, so
+`gl_allow_software` is no longer needed. The menu runs at about 29 fps and the
+first map at 13-33.
+
+## 6. The mouse and the menus
+
+SoF's menus are mouse-only (Raven's `.rmf` pages; each item is a console
+command on `mouse1`). The engine has no DirectInput: each frame
+(`sub_2004A420`) it reads `GetCursorPos`, takes the distance from the window's
+centre, adds it to the menu cursor (clamped to the 640x480 screen) or turns
+the view by it, and recentres with `SetCursorPos`. A private desktop has no
+usable cursor, so under `--headless` the host answers both: a virtual cursor,
+plus a move that waits for the next `GetCursorPos`. `--click X,Y@S` moves far
+up and left (the menu cursor stops at 0,0), then by X,Y, and posts
+`WM_LBUTTONDOWN`/`UP`, which the window procedure (`sub_20066580`) turns into
+`mouse1`. `--mouse DX,DY@S+MS` turns the view.
+
+New Game, by clicks alone: the first icon of the Armed Response Conduit
+(57,130) opens Start Game, START GAME (318,347) the difficulty page, Medium
+(315,204) runs `set menu_skill 2;freshgame`, which runs `menus/newgame.cfg`
+and `map tsr1`. The intro cinematic plays (a subway station, the hostages)
+and about 75 s later the player stands in the tunnel with the HUD
+(`docs/screenshots/tsr1.png`).
+
+Then the player moves (`tools/vm.sh move1`, `docs/screenshots/tsr1-move.png`,
+left to right): at 140 s the tunnel; W held 3 s walks to its end; the right
+arrow 1.2 s turns toward the stairs; `--mouse 300,0` turns further; the up
+arrow 3 s walks on. Movement is the stock bindings (`configs/DEFAULT_KEYS.cfg`:
+W and UPARROW `+forward`, the arrows `+left`/`+right`).
+
+```
+tools/vm.sh move1 200 --fps --opengl 'C:\netlab\sof-mesa\opengl32.dll' --conlog \
+  --click 57,130@35+300 --click 318,347@42+300 --click 315,204@49+300 \
+  --shot 140 move1a.bmp --key 0x57@143+3000 --shot 148 move1b.bmp \
+  --key 0x27@151+1200 --shot 154 move1c.bmp --mouse 300,0@157+800 \
+  --shot 161 move1d.bmp --key 0x26@164+3000 --shot 169 move1e.bmp -- +set vid_fullscreen 0
+```

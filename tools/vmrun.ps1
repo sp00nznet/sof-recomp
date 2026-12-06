@@ -9,6 +9,7 @@ param([string]$Name = 'run', [int]$Secs = 90,
       [string]$Game = 'C:\netlab\sofgame', [string]$Exe = 'C:\netlab\sof-run\sof.exe',
       [string]$Out = 'C:\netlab\sof-run')
 $env:PCRECOMP_MUTE = '1'
+$env:GALLIUM_DRIVER = 'llvmpipe'   # Mesa (--opengl): its software rasteriser, not D3D12 over WARP
 $lift = Join-Path $Game '_lift'
 if (-not (Test-Path $lift)) {
     New-Item -ItemType Directory $lift | Out-Null

@@ -343,14 +343,46 @@ static DWORD WINAPI shot_thread(LPVOID unused) {
     return 0;
 }
 
-/* ---- --key VK@S[+MS], --click X,Y@S: input posted to the game window -------
+/* ---- --key VK@S[+MS], --click X,Y@S, --mouse DX,DY@S[+MS] ----------------
+ * Input posted to the game window, each at its time (one thread each).
  * Posted, not SendInput: under --headless the window is on a desktop of its
- * own, and SendInput would type into the user's session. Quake II reads its
- * keys from WM_KEYDOWN / WM_KEYUP (and WM_CHAR for the console). */
-enum { IN_KEY, IN_CLICK };
+ * own, and SendInput would type into the user's session. The engine reads
+ * keys from WM_KEYDOWN / WM_KEYUP (the scancode in lParam) and the buttons
+ * from WM_xBUTTONDOWN.
+ *
+ * The mouse moves from GetCursorPos: each frame the engine (sub_2004A420)
+ * takes the cursor's distance from the window's centre, adds it 1:1 to the
+ * menu cursor (clamped to the screen) or turns the view by it, and puts the
+ * cursor back with SetCursorPos. A private desktop has no cursor of its own,
+ * so under --headless both are the host's: a virtual cursor, and a move
+ * waiting for the next GetCursorPos. A --click first moves far up and left
+ * (the menu cursor stops at 0,0), then by X,Y, so it lands on X,Y of the
+ * 640x480 menu. */
+enum { IN_KEY, IN_CLICK, IN_MOUSE };
 static struct { int kind, x, y; WORD vk; DWORD at, ms; } g_input[64];
 static int g_ninput;
 static DWORD g_input_t0;
+static volatile LONG g_cur_x, g_cur_y, g_move_x, g_move_y;
+
+static BOOL WINAPI host_GetCursorPos(POINT* p) {
+    if (!g_headless) return GetCursorPos(p);
+    p->x = g_cur_x + InterlockedExchange(&g_move_x, 0);
+    p->y = g_cur_y + InterlockedExchange(&g_move_y, 0);
+    return TRUE;
+}
+static BOOL WINAPI host_SetCursorPos(int x, int y) {
+    if (!g_headless) return SetCursorPos(x, y);
+    InterlockedExchange(&g_cur_x, x);
+    InterlockedExchange(&g_cur_y, y);
+    return TRUE;
+}
+
+/* Wait until the engine has taken the move (a frame or so). */
+static void mouse_move(int dx, int dy) {
+    InterlockedExchangeAdd(&g_move_x, dx);
+    InterlockedExchangeAdd(&g_move_y, dy);
+    for (int k = 0; k < 200 && (g_move_x || g_move_y); k++) Sleep(10);
+}
 
 static DWORD WINAPI input_one(LPVOID arg) {
     int i = (int)(intptr_t)arg;
@@ -367,12 +399,22 @@ static DWORD WINAPI input_one(LPVOID arg) {
         Sleep(ms);
         PostMessageA(w, WM_KEYUP, vk, lp | 0xC0000000);
         printf("[key] 0x%02X for %lu ms at %lu ms\n", vk, ms, GetTickCount() - g_input_t0);
+    } else if (g_input[i].kind == IN_MOUSE) {
+        int steps = ms / 50 ? ms / 50 : 1;     /* spread over the time, a step every 50 ms */
+        for (int k = 0; k < steps; k++) {
+            InterlockedExchangeAdd(&g_move_x, g_input[i].x / steps);
+            InterlockedExchangeAdd(&g_move_y, g_input[i].y / steps);
+            Sleep(50);
+        }
+        printf("[mouse] %d,%d over %lu ms at %lu ms\n", g_input[i].x, g_input[i].y, ms, GetTickCount() - g_input_t0);
     } else {
         LPARAM xy = MAKELPARAM(g_input[i].x, g_input[i].y);
+        mouse_move(-4000, -4000);
+        mouse_move(g_input[i].x, g_input[i].y);
         PostMessageA(w, WM_MOUSEMOVE, 0, xy);
         Sleep(100);
         PostMessageA(w, WM_LBUTTONDOWN, MK_LBUTTON, xy);
-        Sleep(150);
+        Sleep(ms);
         PostMessageA(w, WM_LBUTTONUP, 0, xy);
         printf("[click] %d,%d at %lu ms\n", g_input[i].x, g_input[i].y, GetTickCount() - g_input_t0);
     }
@@ -387,14 +429,15 @@ static int add_input(const char* spec, int kind) {
     if (kind == IN_KEY) g_input[g_ninput].vk = (WORD)strtoul(spec, NULL, 0);
     else if (sscanf(spec, "%d,%d", &g_input[g_ninput].x, &g_input[g_ninput].y) != 2) return 0;
     g_input[g_ninput].at = (DWORD)(atof(at + 1) * 1000);
-    g_input[g_ninput++].ms = plus ? (DWORD)atoi(plus + 1) : 150;
+    g_input[g_ninput++].ms = plus ? (DWORD)atoi(plus + 1) : kind == IN_MOUSE ? 500 : 150;
     return 1;
 }
 
 static int host_main(int argc, char** argv) {
     const char* game = "game";
     char mods[MAX_PATH] = "work\\modules";
-    int run = 0;
+    const char* opengl = NULL;
+    int run = 0, fps = 0;
     setvbuf(stderr, NULL, _IONBF, 0);
     setvbuf(stdout, NULL, _IONBF, 0);
     /* Silent test runs: --mute, and --headless unless PCRECOMP_MUTE says
@@ -430,9 +473,11 @@ static int host_main(int argc, char** argv) {
         }
         else if (!strcmp(argv[i], "--key") && i + 1 < argc) { if (!add_input(argv[++i], IN_KEY)) return 1; }
         else if (!strcmp(argv[i], "--click") && i + 1 < argc) { if (!add_input(argv[++i], IN_CLICK)) return 1; }
+        else if (!strcmp(argv[i], "--mouse") && i + 1 < argc) { if (!add_input(argv[++i], IN_MOUSE)) return 1; }
+        else if (!strcmp(argv[i], "--opengl") && i + 1 < argc) opengl = argv[++i];
         else if (!strcmp(argv[i], "--gltrace")) g_gltrace = 1;
         else if (!strcmp(argv[i], "--conlog")) recomp_trace_extra = conlog;
-        else if (!strcmp(argv[i], "--fps")) CloseHandle(CreateThread(NULL, 0, fps_thread, NULL, 0, NULL));
+        else if (!strcmp(argv[i], "--fps")) fps = 1;
         else if (!strcmp(argv[i], "--native-trace")) native32_trace_native = 1;
         else if (!strcmp(argv[i], "--callbacks")) native32_trace_callbacks = 1;
         else {
@@ -483,6 +528,15 @@ static int host_main(int argc, char** argv) {
     native32_redirect("CreateWindowExA", (void*)host_CreateWindowExA);
     native32_redirect("ShowWindow", (void*)host_ShowWindow);
     native32_redirect("DestroyWindow", (void*)host_DestroyWindow);
+    native32_redirect("GetCursorPos", (void*)host_GetCursorPos);
+    native32_redirect("SetCursorPos", (void*)host_SetCursorPos);
+    /* --opengl: another OpenGL in place of Windows' own (Mesa's llvmpipe on a
+     * test VM with no GPU). Loaded first by its full path, so ref_gl's
+     * LoadLibrary("opengl32") gets the module already loaded by that name. */
+    if (opengl && !LoadLibraryExA(opengl, NULL, LOAD_WITH_ALTERED_SEARCH_PATH)) {
+        fprintf(stderr, "cannot load %s (error %lu)\n", opengl, GetLastError());
+        return 1;
+    }
     AddVectoredExceptionHandler(0, crash);
     printf("Soldier of Fortune recomp host (process %lu)\n  lifted functions in dispatch: %u\n",
            GetCurrentProcessId(), recomp_dispatch_count);
@@ -501,6 +555,7 @@ static int host_main(int argc, char** argv) {
     if (g_watchdog_s) CloseHandle(CreateThread(NULL, 0, watchdog, NULL, 0, NULL));
     if (g_shots) CloseHandle(CreateThread(NULL, 0, shot_thread, NULL, 0, NULL));
     g_t0 = g_input_t0 = GetTickCount();
+    if (fps) CloseHandle(CreateThread(NULL, 0, fps_thread, NULL, 0, NULL));
     for (int i = 0; i < g_ninput; i++)
         CloseHandle(CreateThread(NULL, 0, input_one, (LPVOID)(intptr_t)i, 0, NULL));
     if (!native32_attach_imports(EXE_BASE)) return 1;
