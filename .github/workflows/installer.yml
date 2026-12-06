@@ -1,9 +1,12 @@
-# The installer for this commit (recomp-launcher with launcher/launcher.json).
-# By hand only while the repository is private; it holds no game code and
-# builds from the player's own copy.
+# The installer for this commit (recomp-launcher with launcher/launcher.json):
+# an artifact on every push to main, a release file on a v* tag. It holds no
+# game code: it builds from the player's own copy.
 name: installer
 
 on:
+  push:
+    branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -14,3 +17,4 @@ jobs:
     uses: sp00nznet/recomp-launcher/.github/workflows/installer.yml@main
     with:
       name: SoF-Recomp-Installer
+      platforms: windows

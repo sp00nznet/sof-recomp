@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-05
+
 ### Added
 - Tested on a real GPU: a GeForce RTX 5070 (NVIDIA OpenGL 4.6) holds 60 fps
   at 1920x1080 in tsr1 (`docs/screenshots/gpu-1080.png`).

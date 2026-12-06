@@ -57,6 +57,13 @@ from the game is in this repository or downloaded for you, and no generated
 source: the lifted C is made on your machine into the gitignored
 `src/recomp/gen/`. Windows only.
 
+### The installer
+
+Download the installer from the
+[latest release](https://github.com/sp00nznet/sof-recomp/releases/latest) and run
+it. It finds your copy (or asks for the folder), downloads this repository and
+builds it with the setup script below, so the result is the same.
+
 ### The setup script
 
 1. Download this repository (the green **Code** button, then **Download ZIP**)
@@ -93,7 +100,7 @@ to the engine as its command line (`+set`, `+map`, ...).
 
 ## Status
 
-**Pre-alpha.** The recompiled engine boots to the main menu, starts a New Game from it and plays the first map, remastered (any window, Hor+, the pad, sound proven by a tap); on a real GPU (GeForce RTX 5070, NVIDIA OpenGL 4.6) it holds 60 fps at 1920x1080 in tsr1, and it runs on software OpenGL too (Mesa llvmpipe). No release yet.
+**v0.1.0, pre-alpha.** The recompiled engine boots to the main menu, starts a New Game from it and plays the first map, remastered (any window, Hor+, the pad, sound proven by a tap); on a real GPU (GeForce RTX 5070, NVIDIA OpenGL 4.6) it holds 60 fps at 1920x1080 in tsr1, and it runs on software OpenGL too (Mesa llvmpipe).
 
 | Stage | State |
 |---|---|
