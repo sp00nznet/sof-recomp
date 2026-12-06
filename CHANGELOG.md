@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Tested on a real GPU: a GeForce RTX 5070 (NVIDIA OpenGL 4.6) holds 60 fps
+  at 1920x1080 in tsr1 (`docs/screenshots/gpu-1080.png`).
 - The lift: `tools/modules.py` (the five 1.07f modules, checked by SHA-1),
   `tools/catalog.py` (pcrecomp rtti.py + disasm32), `run_lift.py` (drive32):
   20,654 functions, 0 errors.

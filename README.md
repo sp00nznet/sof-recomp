@@ -93,16 +93,16 @@ to the engine as its command line (`+set`, `+map`, ...).
 
 ## Status
 
-**Pre-alpha.** The recompiled engine boots to the main menu, starts a New Game from it and plays the first map, remastered (any window, Hor+, the pad, sound proven by a tap); tested only on software OpenGL (Mesa llvmpipe on a GPU-less VM), so a run on a real GPU is still to come. No release yet.
+**Pre-alpha.** The recompiled engine boots to the main menu, starts a New Game from it and plays the first map, remastered (any window, Hor+, the pad, sound proven by a tap); on a real GPU (GeForce RTX 5070, NVIDIA OpenGL 4.6) it holds 60 fps at 1920x1080 in tsr1, and it runs on software OpenGL too (Mesa llvmpipe). No release yet.
 
 | Stage | State |
 |---|---|
 | Version recompiled | Platinum Edition 1.07f (GOG): `SoF.exe`, `ref_gl.dll`, `gamex86.dll`, `player.dll`, `Defsnd.dll`, all MSVC 6; no copy protection |
 | Lift | 20,654 functions in five modules, 96-97% of `.text` in the three big ones, **0 errors**, 1.6 M lines of C; pcrecomp `disasm32` and `drive32`, no IDA |
 | Host | every import bound; the engine's LoadLibrary gets the lifted modules; `opengl32` and Immersion's `FFC10` load natively |
-| Boot | the engine's own start-up: configs, paks, Winsock, ref_gl on OpenGL, DirectSound through Defsnd, to the main menu; tested only on software OpenGL (Mesa llvmpipe, or Windows' GDI Generic), a real GPU still to come |
+| Boot | the engine's own start-up: configs, paks, Winsock, ref_gl on OpenGL, DirectSound through Defsnd, to the main menu; on a GeForce RTX 5070 (NVIDIA OpenGL 4.6) and on software OpenGL (Mesa llvmpipe, or Windows' GDI Generic) |
 | In game | New Game from the menu (mouse clicks) to `tsr1`: the intro cinematic, then the player in the tunnel with the HUD, walking and turning on scripted keys and mouse |
-| Window | pcrecomp's presenter on ref_gl's window: resizable, F11/Alt+Enter, F10, `sof.ini`; Hor+, the 3D at the window's resolution (1920x1080 and 2560x1080 shown, menus by mouse and pad there); on llvmpipe 34 fps at 640x480, 19.5 at 1920x1080, 16.5 at 2560x1080; `--classic` the original |
+| Window | pcrecomp's presenter on ref_gl's window: resizable, F11/Alt+Enter, F10, `sof.ini`; Hor+, the 3D at the window's resolution (1920x1080 and 2560x1080 shown, menus by mouse and pad there); RTX 5070: 60 fps at 1920x1080 ([shot](docs/screenshots/gpu-1080.png)); llvmpipe: 34 fps at 640x480, 19.5 at 1920x1080, 16.5 at 2560x1080; `--classic` the original |
 | Pad | `present_pad_read`; proven with `--fake-pad`: the menus to New Game, move, look, fire, jump, crouch, weapon cycle, Start |
 | Sound | Defsnd mixing effects, ambience and the dynamic music; a muted run's tap (`--wav`): 193 s, the footsteps and the shotgun where the log has them; A3D/EAX fall back to Defsnd |
 | Setup | proven from a fresh clone on the test VM as recomp-launcher runs it (`RECOMP_LAUNCHER=1`, `-Yes`, the game folder): pcrecomp cloned, catalog, lift (0 errors), build, shortcut; the build then starts to the main menu |
