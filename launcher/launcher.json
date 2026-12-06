@@ -8,12 +8,12 @@
   "game": {
     "name": "Soldier of Fortune: Platinum Edition (1.07f)",
     "files": ["SoF.exe", "base/gamex86.dll"],
-    "registry": ["HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\1828104558\path", "HKLM\SOFTWARE\GOG.com\Games\1828104558\path"],
+    "registry": ["HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games\\1828104558\\path", "HKLM\\SOFTWARE\\GOG.com\\Games\\1828104558\\path"],
     "get": "https://www.gog.com/game/soldier_of_fortune_platinum_edition"
   },
   "sources": [{ "repo": "sp00nznet/pcrecomp", "ref": "main", "dir": "pcrecomp" }],
   "setup": {
-    "windows": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools\setup.ps1", "-Yes", "-GameDir", "{game}"]
+    "windows": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools\\setup.ps1", "-Yes", "-GameDir", "{game}"]
   },
   "play": "Soldier of Fortune.*"
 }
